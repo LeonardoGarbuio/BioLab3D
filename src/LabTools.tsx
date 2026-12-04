@@ -6,7 +6,7 @@ import { Box, Cylinder, type Point } from './LabScene'
 import { Plate } from './LabObjects'
 
 export type ToolKind = 'scraper' | 'loupe' | 'blade' | 'sensor' | 'lamp' | 'brush' | 'quadrat' | 'probe'
-export type SurfaceMark = { point: Point; normal: Point }
+export type SurfaceMark = { point: Point; normal: Point; target?: string }
 
 const accents: Record<ToolKind, string> = {
   scraper: '#a9dccc', loupe: '#c1e4d8', blade: '#83d3d8', sensor: '#7ccce8',
@@ -167,9 +167,9 @@ function InspectionLens({ model, mark }: { model: { current: Group | null }; mar
   </group>
 }
 
-export function WorkingSurface({ at, tool, onContact, onStroke, inspection, children }: {
+export function WorkingSurface({ at, tool, onContact, onStroke, inspection, strokeArea, children }: {
   at: Point; tool: ToolKind | null; onContact?: (mark: SurfaceMark) => void; onStroke?: (marks: SurfaceMark[]) => void
-  inspection?: SurfaceMark | null; children: ReactNode
+  inspection?: SurfaceMark | null; strokeArea?: readonly [number, number]; children: ReactNode
 }) {
   const stand = useRef<Group>(null)
   const model = useRef<Group>(null)
@@ -178,7 +178,7 @@ export function WorkingSurface({ at, tool, onContact, onStroke, inspection, chil
   const trace = useRef<SurfaceMark[]>([])
 
   function contact(event: ThreeEvent<PointerEvent>) {
-    if (!model.current || !stand.current || !event.face) return
+    if (!model.current || !stand.current || !event.face || event.object.userData.strokeMargin) return
     const normal = event.face.normal.clone().transformDirection(event.object.matrixWorld)
     const point = model.current.worldToLocal(event.point.clone())
     normal.transformDirection(model.current.matrixWorld.clone().invert())
@@ -186,7 +186,14 @@ export function WorkingSurface({ at, tool, onContact, onStroke, inspection, chil
       heldTool.current.visible = true
       heldTool.current.position.copy(stand.current.worldToLocal(event.point.clone())).add(new Vector3(0.09, 0.1, 0.025))
     }
-    const mark = { point: point.toArray(), normal: normal.toArray() }
+    let target: string | undefined
+    for (let item = event.object.parent; item && item !== model.current; item = item.parent) {
+      if (typeof item.userData.analysisTarget === 'string') {
+        target = item.userData.analysisTarget
+        break
+      }
+    }
+    const mark = { point: point.toArray(), normal: normal.toArray(), target }
     if (onStroke) trace.current.push(mark)
     onContact?.(mark)
   }
@@ -205,6 +212,7 @@ export function WorkingSurface({ at, tool, onContact, onStroke, inspection, chil
     event.stopPropagation()
     if (tool) {
       const hit = event.intersections.find((intersection) => {
+        if (intersection.object.userData.strokeMargin) return false
         for (let object = intersection.object.parent; object; object = object.parent) if (object === model.current) return true
         return false
       })
@@ -218,6 +226,7 @@ export function WorkingSurface({ at, tool, onContact, onStroke, inspection, chil
 
   function release(event: ThreeEvent<PointerEvent>) {
     const wasDrawing = gesture.current?.pointer === event.pointerId
+    if (!wasDrawing) return
     gesture.current = null
     if (heldTool.current) heldTool.current.visible = false
     if (wasDrawing && event.type === 'pointerup' && trace.current.length) onStroke?.(trace.current)
@@ -230,6 +239,10 @@ export function WorkingSurface({ at, tool, onContact, onStroke, inspection, chil
     <group ref={stand} position={[...at]}>
       <group ref={model} onPointerDown={grab} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}>
         {children}
+        {tool && strokeArea && <mesh position={[0, 0, -0.25]} userData={{ strokeMargin: true }}>
+          <planeGeometry args={[...strokeArea]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>}
       </group>
       {inspection && <InspectionLens model={model} mark={inspection} />}
       {tool && <group key={tool} ref={heldTool} visible={false} scale={0.72}><ToolModel kind={tool} /></group>}

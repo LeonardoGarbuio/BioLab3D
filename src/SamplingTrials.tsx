@@ -27,6 +27,7 @@ export function PollenRecord(props: PracticalProps) {
   const [processed, setProcessed] = useState(false)
   const [grain, setGrain] = useState<number | null>(null)
   const [counted, setCounted] = useState<number[]>([])
+  const [readings, setReadings] = useState<{ grass: number; total: number }[]>([])
   const [compare, setCompare] = useState(false)
   const sample = layers[layer]
   const grass = counted.filter((index) => sample.grains[index] === 1).length
@@ -40,9 +41,11 @@ export function PollenRecord(props: PracticalProps) {
   }
   function register(id: string) {
     if (id === 'next') {
+      const entries = [...readings, { grass, total: counted.length }]
+      setReadings(entries)
       if (layer === 1) {
         setCompare(true)
-        trial.say('Gramíneas: 2/6 na camada profunda e 5/6 na superficial. Qual hipótese é sustentada pela diferença?')
+        trial.say(`Gramíneas: ${entries[0].grass}/${entries[0].total} na camada profunda e ${grass}/${counted.length} na superficial. O que a diferença sugere?`)
       } else {
         setCounted([]); setProcessed(false); setTool(false); setLayer(1)
         trial.say('Procure agora a camada superficial a 08 cm. Compare as duas porcentagens só depois de contar.')
@@ -50,7 +53,7 @@ export function PollenRecord(props: PracticalProps) {
       return
     }
     if (compare) {
-      if (id === 'open') trial.complete('A proporção de pólen de gramíneas subiu de 2/6 para 5/6. É uma evidência compatível com uma paisagem mais aberta.')
+      if (id === 'open') trial.complete(`O pólen de gramíneas passou de ${percent(readings[0])}% para ${percent(readings[1])}%. Isso sustenta a hipótese de uma paisagem mais aberta.`)
       else trial.say('Compare as proporções entre profundidades. Uma contagem de pólen não fornece, sozinha, uma temperatura exata.')
       return
     }
@@ -95,16 +98,20 @@ export function PollenRecord(props: PracticalProps) {
       {counted.length === 6 && <ActionRow color={props.station.color} onPick={register} options={[{ id: 'next', label: layer ? 'Comparar camadas' : 'Outra profundidade' }]} />}
     </>}
     {compare && <>
-      {[2, 5].map((count, index) => (
+      {readings.map((reading, index) => (
         <group key={index} position={[index ? 0.54 : -0.54, 1.22, -0.02]}>
-          <Box at={[0, count * 0.055, 0]} size={[0.36, count * 0.11, 0.24]} color="#abbb74" />
-          <Plate at={[0, 0.08, 0.18]} width={0.42} height={0.17} title={`${layers[index].code} · ${count}/6`} compact />
+          <Box at={[0, percent(reading) * 0.0033, 0]} size={[0.36, percent(reading) * 0.0066, 0.24]} color="#abbb74" />
+          <Plate at={[0, 0.08, 0.18]} width={0.42} height={0.17} title={`${layers[index].code} · ${percent(reading)}%`} compact />
         </group>
       ))}
       {!trial.passed && <ActionRow color={props.station.color} onPick={register}
         options={[{ id: 'closed', label: 'Floresta adensou' }, { id: 'open', label: 'Ambiente abriu' }, { id: 'temp', label: 'Temperatura exata' }]} />}
     </>}
   </BenchFrame>
+}
+
+function percent(reading: { grass: number; total: number }) {
+  return Math.round(100 * reading.grass / reading.total)
 }
 
 const plots = [
@@ -129,8 +136,11 @@ export function VegetationSurvey(props: PracticalProps) {
   const [quadrant, setQuadrant] = useState(false)
   const [held, setHeld] = useState(false)
   const [counted, setCounted] = useState<number[]>([])
+  const [counts, setCounts] = useState<number[]>([])
   const [compare, setCompare] = useState(false)
   const target = plots[reading]
+  const bySite = ['A', 'B'].map((site) => counts.filter((_, index) => plots[index].site === site))
+  const means = bySite.map((values) => values.reduce((total, value) => total + value, 0) / values.length)
 
   function place(index: number) {
     if (!held) return trial.say('Pegue o quadrante para amostrar as áreas marcadas no mapa.')
@@ -147,20 +157,23 @@ export function VegetationSurvey(props: PracticalProps) {
   function option(id: string) {
     if (id === 'log') {
       if (counted.length !== target.young) return trial.say('Ainda há plântulas enraizadas dentro da moldura. Revise as bordas antes de registrar.')
+      const next = [...counts, counted.length]
+      setCounts(next)
       if (reading === plots.length - 1) {
         setCompare(true)
-        trial.say('A: 3 e 4. B: 1 e 2. Os quadrantes têm a mesma área. Qual local tem maior média de plântulas por quadrante?')
+        const entries = (site: string) => next.filter((_, index) => plots[index].site === site).join(' e ')
+        trial.say(`A: ${entries('A')}. B: ${entries('B')}. Os quadrantes têm a mesma área. Onde a média de plântulas foi maior?`)
       } else {
         setReading(reading + 1); setQuadrant(false); setCounted([]); setHeld(false)
         trial.say(`${target.id} registrado. Próxima réplica: ${plots[reading + 1].id}.`)
       }
-    } else if (id === 'a') trial.complete('A: média de 3,5 plântulas por quadrante. B: 1,5. A mostrou mais regeneração nesta amostragem.')
+    } else if (id === 'a') trial.complete(`A: média de ${String(means[0]).replace('.', ',')} plântulas por quadrante. B: ${String(means[1]).replace('.', ',')}. A mostrou mais regeneração nesta amostragem.`)
     else trial.say('Some as duas réplicas de cada local e divida por dois. Compare as médias de áreas iguais.')
   }
   return <BenchFrame {...props} title={trial.passed ? 'Densidade comparada' : compare ? 'Regeneração nas parcelas' : `Inventário de plântulas · ${target.id}`}
     detail={trial.note || 'Compare a regeneração em duas áreas. Siga os quatro pontos sorteados e conte plântulas em áreas iguais.'} result={trial.passed}>
     {compare ? <>
-      {[[3, 4], [1, 2]].map((site, index) => (
+      {bySite.map((site, index) => (
         <group key={index} position={[index ? 0.49 : -0.49, 1.20, -0.06]}>
           {site.map((count, i) => <Box key={i} at={[i ? 0.11 : -0.11, count * 0.064, 0]}
             size={[0.17, count * 0.128, 0.24]} color={index ? '#76abc2' : '#a9cd80'} />)}

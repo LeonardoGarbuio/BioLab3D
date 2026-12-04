@@ -148,7 +148,7 @@ export function FloralDissection(props: PracticalProps) {
         </ClickPart>
       </group>)}
     </group>}
-    {exposed && <WorkingSurface at={[0, 1.53, 0.03]} tool={tool === 'blade' && !split ? 'blade' : null} onStroke={cutOvary}>
+    {exposed && <WorkingSurface at={[0, 1.53, 0.03]} tool={tool === 'blade' && !split ? 'blade' : null} onStroke={cutOvary} strokeArea={[0.88, 0.54]}>
       <Sphere at={[0, 0, 0]} scale={split ? [0.283, 0.195, 0.093] : [0.27, 0.2, 0.14]} color="#88b566" />
       {split && [-0.106, 0.106].map((x) => <group key={x}>
         <Sphere at={[x, 0, 0.086]} scale={[0.094, 0.12, 0.027]} color="#385b45" />

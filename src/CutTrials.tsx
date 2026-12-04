@@ -64,7 +64,7 @@ export function RhizomeTrial(props: PracticalProps) {
   return <BenchFrame {...props} title={trial.passed ? 'Origem do broto verificada' : 'Qual fragmento brota?'}
     detail={trial.note || 'Examine o rizoma e corte pela marca central. Depois, compare a brotação dos dois fragmentos.'} result={trial.passed}>
     {step === 'prepare' ? <>
-      <WorkingSurface at={[0, 1.44, 0.05]} tool={blade ? 'blade' : null} onStroke={slice}>
+      <WorkingSurface at={[0, 1.44, 0.05]} tool={blade ? 'blade' : null} onStroke={slice} strokeArea={[0.85, 0.65]}>
         <group scale={0.63}><SpecimenModel id="gengibre" /></group>
         <Sphere at={[-0.31, 0.14, 0.09]} scale={[0.065, 0.055, 0.062]} color="#bccc8d" />
         <Box at={[0, -0.21, 0.22]} size={[0.039, 0.024, 0.32]} color="#d6e9c5" />
@@ -173,7 +173,7 @@ export function Histology(props: PracticalProps) {
   return <BenchFrame {...props} title={title}
     detail={trial.note || 'Prepare dois caules sem etiqueta. O primeiro desafio é obter um corte fino, perpendicular ao eixo.'} result={trial.passed}>
     {mode === 0 && <>
-      <WorkingSurface at={[0, 1.46, 0.03]} tool={blade ? 'blade' : null} onStroke={cut}>
+      <WorkingSurface at={[0, 1.46, 0.03]} tool={blade ? 'blade' : null} onStroke={cut} strokeArea={[1.08, 0.82]}>
         <Sphere at={[0, 0, 0]} scale={[0.62, 0.19, 0.165]} color={sample ? '#86a36c' : '#a0b16c'} />
         <Box at={[0, -0.196, 0.26]} size={[0.025, 0.016, 0.28]} color="#dbdfb6" />
       </WorkingSurface>
@@ -181,7 +181,11 @@ export function Histology(props: PracticalProps) {
     </>}
     {mode > 0 && <ClickPart at={[0, 1.55, 0.02]} onUse={() => {
       if (mode === 1) return option('move')
-      if (mode === 3 && high && sharp && !recorded) { setSeen(true); trial.say('Imagem registrada. Os feixes circundam a medula ou aparecem espalhados?') }
+      if (mode === 3 && !recorded) {
+        if (!sharp || !high) return trial.say('Focalize o corte em baixo aumento e troque a objetiva para registrar a imagem.')
+        setSeen(true)
+        trial.say('Imagem registrada. Os feixes circundam a medula ou aparecem espalhados?')
+      }
     }}>
       <group scale={high ? 1.09 : 0.81}><Slide mode={mode} veinPattern={sample === 1} sharp={mode === 3 && sharp} /></group>
     </ClickPart>}

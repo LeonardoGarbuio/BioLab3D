@@ -19,7 +19,7 @@ function project(page: Page, point: Point, eye: Point, pitch: number, yaw = 0) {
 function benchPoint(page: Page, station: Station, [x, y, z]: Point) {
   const { width, height } = page.viewportSize()!
   const [ax, , az] = station.position
-  const stand = Math.min(3.92, 2.26 * Math.max(1, 0.83 * height / width))
+  const stand = Math.min(5.5, Math.max(2.26, 0.59 + 2.05 * height / width))
   return project(page, [ax + x, y, az + z], [ax, 1.74, az + stand], -Math.atan2(0.22, stand))
 }
 
@@ -42,13 +42,14 @@ async function start(page: Page) {
   page.on('pageerror', (error) => process.stderr.write(`${error.message}\n`))
   await page.goto('/')
   await expect(page.getByRole('status')).toContainText('Laboratório aberto', { timeout: 12_000 })
+  await nextFrame(page)
 }
 
 async function enter(page: Page, station: Station, turn = 0, walkForward = false) {
   let eyeZ = entrance.z
   if (walkForward) {
     await page.keyboard.down('w')
-    await expect(page.getByRole('status')).toContainText('Morfologia ao alcance')
+    await expect(page.getByRole('status')).toContainText('Morfologia ao alcance', { timeout: 10_000 })
     await page.keyboard.up('w')
     eyeZ = 1.92
   }
@@ -122,6 +123,16 @@ async function choose(page: Page, key: string, message: string) {
   await status(page, message)
 }
 
+async function report(page: Page, first: string, second: string, feedback: [string, string]) {
+  await choose(page, '1', '?')
+  await choose(page, first === '1' ? '2' : '1', 'Revise as evidências')
+  await choose(page, first, feedback[0])
+  await page.keyboard.press('1')
+  await expect(page.getByRole('status')).toContainText('?')
+  await choose(page, second, feedback[1])
+  await choose(page, '1', 'Relatório registrado')
+}
+
 test('corta o rizoma e refaz o ensaio se a umidade confunde a brotação', async ({ page }) => {
   await start(page)
   const station = stations[0]
@@ -146,6 +157,7 @@ test('corta o rizoma e refaz o ensaio se a umidade confunde a brotação', async
   await choose(page, '1', 'Três dias')
   await choose(page, '1', 'Seis dias')
   await choose(page, '2', 'O explante A continha uma gema')
+  await report(page, '2', '1', ['Nós e gemas', 'Controle luz'])
 })
 
 test('prepara, cora e focaliza duas lâminas antes de registrar os feixes', async ({ page }, info) => {
@@ -175,12 +187,12 @@ test('prepara, cora e focaliza duas lâminas antes de registrar os feixes', asyn
     } else {
       await choose(page, '1', 'feixes dispersos e B')
       await page.screenshot({ path: info.outputPath('lamina-corada.png') })
+      await report(page, '3', '1', ['B tem feixes', 'perpendicular ao eixo'])
     }
   }
 })
 
-test('faz o ensaio de discos foliares, controla a luz e registra a série', async ({ page }, info) => {
-  await start(page)
+async function prepareLeafAssay(page: Page) {
   const station = stations[2]
   await enter(page, station)
   await clickOnBench(page, station, [0, 1.46, 0.12])
@@ -193,16 +205,41 @@ test('faz o ensaio de discos foliares, controla a luz e registra a série', asyn
   await status(page, 'mais um ciclo')
   await stroke(page, station, [0.30, 1.43, 0.126], [0.60, 1.43, 0.126])
   await status(page, 'Os discos afundaram')
-  await choose(page, '2', 'Copo B coberto')
+}
+
+async function readLeafSeries(page: Page) {
   await choose(page, '3', 'Ensaio iniciado')
   await choose(page, '2', 'Confira quais discos')
   for (const [index, count] of [0, 1, 3, 4].entries()) {
     await choose(page, String(count + 1), `Registrado aos ${index * 5} min`)
     await choose(page, '1', index === 3 ? 'A série terminou' : 'minutos simulados')
   }
+}
+
+test('faz o ensaio de discos foliares, controla a luz e registra a série', async ({ page }, info) => {
+  await start(page)
+  await prepareLeafAssay(page)
+  await choose(page, '2', 'Copo B coberto')
+  await readLeafSeries(page)
   await choose(page, '1', 'Escuro: 0 de 4')
   await choose(page, '2', 'Aos 10 min, 3/4')
   await page.screenshot({ path: info.outputPath('controle-no-escuro.png') })
+  await report(page, '2', '3', ['substitui o ar', 'Mantenha a luz igual'])
+  await choose(page, 'r', 'Prática reiniciada')
+  await choose(page, 'n', 'Objetivo da prática')
+})
+
+test('testa bicarbonato com luz igual e corrige um controle inválido', async ({ page }) => {
+  await start(page)
+  await prepareLeafAssay(page)
+  await choose(page, '4', 'o bicarbonato afeta')
+  await readLeafSeries(page)
+  await choose(page, '1', 'mesma condição')
+  await choose(page, '1', 'somente um dos copos para água')
+  await choose(page, '1', 'Copo A com água')
+  await readLeafSeries(page)
+  await choose(page, '1', 'Água: 1 de 4')
+  await choose(page, '2', 'água chegou a 1/4')
 })
 
 test('compara capuzes opaco e transparente com uma plântula descoberta', async ({ page }) => {
@@ -221,6 +258,7 @@ test('compara capuzes opaco e transparente com uma plântula descoberta', async 
     await status(page, `Vaso ${'ABC'[i]} medido`)
   }
   await choose(page, '2', 'A ponta precisa receber luz')
+  await report(page, '1', '2', ['cobre a ponta', 'na direção da luz'])
 })
 
 test('disseca uma flor inteira e determina os lóculos da seção', async ({ page }) => {
@@ -244,6 +282,7 @@ test('disseca uma flor inteira e determina os lóculos da seção', async ({ pag
   await stroke(page, station, [-0.18, 1.53, 0.15], [0.18, 1.53, 0.15])
   await status(page, 'Seção transversal visível')
   await choose(page, '2', 'cinco pétalas, cinco estames e dois lóculos')
+  await report(page, '3', '2', ['A antera', 'Lóculos são câmaras'])
 })
 
 test('identifica três exsicatas pela chave a partir de caracteres observados', async ({ page }, info) => {
@@ -264,8 +303,11 @@ test('identifica três exsicatas pela chave a partir de caracteres observados', 
     await choose(page, String(i + 1), i === 2 ? 'Os três exemplares' : 'etiqueta foi arquivada')
     if (i < 2) await choose(page, '1', 'Nova exsicata')
   }
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('biolab3d-praticas-de-botanica') ?? '{}').state?.finished ?? [])).not.toContain('sistematica')
+  await report(page, '1', '3', ['Solanaceae e Fabaceae', 'Um ramo com flor'])
   const progress = await page.evaluate(() => JSON.parse(localStorage.getItem('biolab3d-praticas-de-botanica') ?? '{}').state)
   expect(progress.finished).toContain('sistematica')
+  expect(progress.reviewed).toContain('sistematica')
 })
 
 test('conta os grãos de duas camadas e interpreta os dados', async ({ page }) => {
@@ -285,6 +327,7 @@ test('conta os grãos de duas camadas e interpreta os dados', async ({ page }) =
     await choose(page, '1', layer ? 'Gramíneas: 2/6' : '08 cm')
   }
   await choose(page, '2', 'paisagem mais aberta')
+  await report(page, '2', '3', ['denominador', 'preservação'])
 })
 
 test('amostra quatro quadrantes e compara médias em áreas iguais', async ({ page }) => {
@@ -306,6 +349,7 @@ test('amostra quatro quadrantes e compara médias em áreas iguais', async ({ pa
     await choose(page, '1', i === 3 ? 'B: 1 e 2' : 'Próxima réplica')
   }
   await choose(page, '3', 'média de 3,5 plântulas')
+  await report(page, '1', '2', ['pela área', 'Distribua as réplicas'])
 })
 
 test('mantém caminhos livres até as oito bancadas e a visão em tela estreita', async ({ page }) => {

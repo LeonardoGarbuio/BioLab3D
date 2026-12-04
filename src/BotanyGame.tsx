@@ -72,6 +72,7 @@ function Room({ speak, reduced, label }: { speak: (message: string) => void; red
   const ready = useRef(false)
   const location = useRef('botanica')
   const finished = useProgress((state) => state.finished)
+  const reviewed = useProgress((state) => state.reviewed)
 
   function capture() {
     if (active || typeof canvas.requestPointerLock !== 'function') return
@@ -248,7 +249,7 @@ function Room({ speak, reduced, label }: { speak: (message: string) => void; red
     if (active) {
       const [x, , z] = active.position
       const aspect = size.width / Math.max(size.height, 1)
-      const stand = Math.min(3.92, 2.26 * Math.max(1, 0.83 / aspect))
+      const stand = Math.min(5.5, Math.max(2.26, 0.59 + 2.05 / aspect))
       nextPosition.current.set(x, 1.74, z + stand)
       rotation.current.set(-Math.atan2(0.22, stand), 0, 0, 'YXZ')
     } else {
@@ -304,7 +305,9 @@ function Room({ speak, reduced, label }: { speak: (message: string) => void; red
               <Box at={[x - 0.68, 1.72, z - 0.47]} size={[0.043, 1.15, 0.043]} color="#6d898b" />
               <Box at={[x + 0.68, 1.72, z - 0.47]} size={[0.043, 1.15, 0.043]} color="#6d898b" />
               <Plate at={[x, 2.25, z - 0.43]} width={1.63} height={0.34} title={station.name}
-                detail={!active && near?.id === station.id ? 'E · Usar bancada' : finished.includes(station.id) ? 'Concluída' : undefined}
+                detail={!active && near?.id === station.id ? 'E · Usar bancada'
+                  : reviewed.includes(station.id) ? 'Relatório registrado'
+                    : finished.includes(station.id) ? 'Prática realizada' : undefined}
                 color={lit ? '#b9f8d4' : station.color} compact onClick={choose} />
             </>}
           </group>

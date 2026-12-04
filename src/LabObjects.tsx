@@ -2,7 +2,7 @@ import { useMemo, useEffect } from 'react'
 import { CanvasTexture, SRGBColorSpace } from 'three'
 import { Box, type Point } from './LabScene'
 
-function writeWrapped(ctx: CanvasRenderingContext2D, value: string, x: number, y: number, width: number, lineHeight: number) {
+function wrappedLines(ctx: CanvasRenderingContext2D, value: string, width: number) {
   const lines: string[] = []
   for (const paragraph of value.split('\n')) {
     let line = ''
@@ -17,7 +17,7 @@ function writeWrapped(ctx: CanvasRenderingContext2D, value: string, x: number, y
     }
     lines.push(line)
   }
-  lines.forEach((line, index) => ctx.fillText(line, x, y + index * lineHeight))
+  return lines
 }
 
 export function Plate({ at, width, height, title, detail, color = '#a9eed0', rotate, compact = false, onClick }: {
@@ -60,9 +60,17 @@ export function Plate({ at, width, height, title, detail, color = '#a9eed0', rot
       ctx.fillText(title, 56, detail ? 35 : canvas.height / 2)
       if (detail) {
         ctx.fillStyle = '#d5e8e8'
-        const size = Math.min(52, Math.floor((canvas.height - 144) / 4.5))
+        const top = 132
+        const available = canvas.height - top - 18
+        let size = Math.min(52, Math.floor((canvas.height - 144) / 4.5))
         ctx.font = `500 ${size}px Segoe UI, sans-serif`
-        writeWrapped(ctx, detail, 56, 132, 907, size * 1.18)
+        let lines = wrappedLines(ctx, detail, 907)
+        while (size > 19 && lines.length * size * 1.18 > available) {
+          size -= 2
+          ctx.font = `500 ${size}px Segoe UI, sans-serif`
+          lines = wrappedLines(ctx, detail, 907)
+        }
+        lines.forEach((line, index) => ctx.fillText(line, 56, top + index * size * 1.18))
       }
     }
     const map = new CanvasTexture(canvas)

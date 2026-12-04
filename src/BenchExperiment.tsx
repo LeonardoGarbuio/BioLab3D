@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Histology, RhizomeTrial } from './CutTrials'
 import { Photosynthesis, Phototropism } from './PlantTrials'
 import { PollenRecord, VegetationSurvey } from './SamplingTrials'
@@ -15,7 +16,11 @@ const experiments = {
   ecologia: VegetationSurvey,
 }
 
-export function BenchExperiment(props: PracticalProps) {
+export function BenchExperiment(props: Omit<PracticalProps, 'restart'>) {
+  const [attempt, setAttempt] = useState(0)
   const Practical = experiments[props.station.id]
-  return <Practical {...props} />
+  return <Practical key={attempt} {...props} restart={() => {
+    setAttempt((current) => current + 1)
+    props.speak('Prática reiniciada. Consulte o caderno para rever o objetivo.')
+  }} />
 }
